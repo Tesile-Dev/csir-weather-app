@@ -1,0 +1,71 @@
+# ============================================
+# CSIR Weather Dashboard — Docker Compose
+# Orchestrates: Client (React), Server (Express), Mosquitto (MQTT)
+# ============================================
+
+version: '3.8'
+
+services:
+  # -------------------------------------------
+  # MQTT Broker — Mosquitto
+  # IoT communication layer
+  # -------------------------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: csir-mosquitto
+    ports:
+      - "1883:1883"   # MQTT protocol
+      - "9001:9001"   # MQTT over WebSocket (for browser clients)
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    restart: unless-stopped
+    networks:
+      - csir-network
+
+  # -------------------------------------------
+  # Backend — Node.js + Express
+  # REST API proxy + MQTT IoT data publisher
+  # -------------------------------------------
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: csir-server
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - MQTT_BROKER_URL=mqtt://mosquitto:1883
+      - OPEN_METEO_API=https://api.open-meteo.com/v1/forecast
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+    networks:
+      - csir-network
+
+  # -------------------------------------------
+  # Frontend — React SPA served by Nginx
+  # -------------------------------------------
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: csir-client
+    ports:
+      - "80:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+    networks:
+      - csir-network
+
+volumes:
+  mosquitto-data:
+  mosquitto-log:
+
+networks:
+  csir-network:
+    driver: bridge
