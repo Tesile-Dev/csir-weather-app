@@ -30,3 +30,5 @@ npm-debug.log*
 # Docker volumes
 mosquitto-data/
 mosquitto-log/
+
+.vercel
